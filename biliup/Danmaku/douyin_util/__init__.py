@@ -1,6 +1,8 @@
 import hashlib
 import logging
 import os
+import subprocess
+import json
 
 logger = logging.getLogger('biliup')
 
@@ -24,24 +26,30 @@ class DouyinDanmakuUtils:
 
     @staticmethod
     def get_signature(x_ms_stub: str):
-        from biliup.plugins.douyin import DouyinUtils
+        dir_path = os.path.dirname(os.path.realpath(__file__))
+        js_path = os.path.join(dir_path, 'webmssdk.js')
         try:
-            import jsengine
-            ctx = jsengine.jsengine()
-            js_dom = f"""
-document = {{}}
-window = {{}}
-navigator = {{
-  'userAgent': '{DouyinUtils.DOUYIN_USER_AGENT}'
-}}
-""".strip()
-            js_enc = DouyinDanmakuUtils.load_webmssdk('webmssdk.js')
-            final_js = js_dom + js_enc
-            ctx.eval(final_js)
-            function_caller = f"get_sign('{x_ms_stub}')"
-            signature = ctx.eval(function_caller)
-            # print("signature: ", signature)
-            return signature
-        except:
-            logger.exception("get_signature error")
+            result = subprocess.run(
+                ['node', '-e', f'''
+const {{ get_sign }} = require('{js_path}');
+console.log(get_sign('{x_ms_stub}'));
+'''],
+                capture_output=True,
+                text=True,
+                timeout=10
+            )
+            if result.returncode == 0:
+                signature = result.stdout.strip()
+                logger.info(f"签名计算成功: {signature}")
+                return signature
+            else:
+                logger.error(f"Node.js 执行失败: {result.stderr}")
+        except subprocess.TimeoutExpired:
+            logger.error("Node.js 执行超时")
+        except FileNotFoundError:
+            logger.error("未找到 Node.js，请确保已安装 Node.js")
+        except Exception as e:
+            logger.error(f"get_signature error: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
         return "00000000"

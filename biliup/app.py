@@ -44,7 +44,7 @@ async def singleton_check(platform, name, url):
         return
 
     event_manager.send_event(Event(UPLOAD, ({'name': name, 'url': url},)))
-    p = platform(name, url)
+    p = platform(name, url, config)
     if await p.acheck_stream(True) and p.should_record():
         # 需要等待上传文件列表检索完成后才可以开始下次下载
         with NamedLock(f'upload_file_list_{name}'):

@@ -3,6 +3,7 @@ import re
 
 from .engine.decorators import Plugin
 from .plugins import general
+from biliup.config import config
 
 logger = logging.getLogger('biliup')
 
@@ -12,7 +13,7 @@ def download(fname, url, **kwargs):
     override = kwargs.get('override', {})
     for plugin in Plugin.download_plugins:
         if re.match(plugin.VALID_URL_BASE, url):
-            pg = plugin(fname, url)
+            pg = plugin(fname, url, config)
             for k in pg.__dict__:
                 if kwargs.get(k):
                     pg.__dict__[k] = kwargs.get(k)

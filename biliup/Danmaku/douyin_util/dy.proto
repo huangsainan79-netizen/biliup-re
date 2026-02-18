@@ -504,3 +504,27 @@ enum CommentTypeTag {
   COMMENTTYPETAGUNKNOWN = 0;
   COMMENTTYPETAGSTAR = 1;
 }
+
+message RoomStatsMessage {
+  Common common = 1;
+  string displayShort = 2;
+  string displayMiddle = 3;
+  string displayLong = 4;
+  int64 displayValue = 5;
+  int64 displayVersion = 6;
+  bool incremental = 7;
+  bool isHidden = 8;
+  int64 total = 9;
+  int64 displayType = 10;
+}
+
+message RoomRank {
+  User user = 1;
+  string score_str = 2;
+  bool profile_hidden = 3;
+}
+
+message RoomRankMessage {
+  Common common = 1;
+  repeated RoomRank ranks = 2;
+}

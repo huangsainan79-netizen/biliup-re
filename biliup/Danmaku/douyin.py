@@ -8,7 +8,10 @@ import aiohttp
 import json
 from urllib.parse import unquote
 from biliup.config import config
-from .douyin_util.dy_pb2 import ChatMessage, PushFrame, Response
+from .douyin_util.dy_pb2 import (
+    ChatMessage, MemberMessage, GiftMessage, LikeMessage,
+    SocialMessage, RoomUserSeqMessage, PushFrame, Response
+)
 from biliup.plugins import match1
 from google.protobuf import json_format
 import logging
@@ -92,29 +95,49 @@ class Douyin:
         wss_package = PushFrame()
         wss_package.ParseFromString(data)
         log_id = wss_package.logId
-        decompressed = gzip.decompress(wss_package.payload)
+        try:
+            decompressed = gzip.decompress(wss_package.payload)
+        except Exception as e:
+            logger.error(f"弹幕数据解压失败: {e}")
+            return [], None
         payload_package = Response()
         payload_package.ParseFromString(decompressed)
 
         ack = None
         if payload_package.needAck:
             obj = PushFrame()
-            obj.payloadType = 'ack'
             obj.logId = log_id
             obj.payloadType = payload_package.internalExt
             ack = obj.SerializeToString()
 
         msgs = []
+        msg_handlers = {
+            'WebcastChatMessage': ('danmaku', lambda data: {"content": data.get('content', ''), "msg_type": "danmaku"}),
+            'WebcastMemberMessage': ('member', lambda data: {"content": f"用户进入: {data.get('user', {}).get('nickName', '')}", "msg_type": "member"}),
+            'WebcastGiftMessage': ('gift', lambda data: {"content": f"{data.get('user', {}).get('nickName', '')} 送礼: {data.get('gift', {}).get('describe', '')}", "msg_type": "gift"}),
+            'WebcastLikeMessage': ('like', lambda data: {"content": f"{data.get('user', {}).get('nickName', '')} 点赞", "msg_type": "like"}),
+            'WebcastSocialMessage': ('social', lambda data: {"content": f"{data.get('user', {}).get('nickName', '')} 关注", "msg_type": "social"}),
+            'WebcastRoomUserSeqMessage': ('roomUserSeq', lambda data: {"content": "用户排行榜更新", "msg_type": "roomUserSeq"}),
+        }
+
         for msg in payload_package.messagesList:
-            if msg.method == 'WebcastChatMessage':
-                chat_message = ChatMessage()
-                chat_message.ParseFromString(msg.payload)
-                data = json_format.MessageToDict(chat_message, preserving_proto_field_name=True)
-                # name = data['user']['nickName']
-                content = data['content']
-                # print(content)
-                # msg_dict = {"time": now, "name": name, "content": content, "msg_type": "danmaku", "color": "ffffff"}
-                msg_dict = {"content": content, "msg_type": "danmaku"}
-                msgs.append(msg_dict)
+            handler_info = msg_handlers.get(msg.method)
+            if handler_info:
+                try:
+                    msg_class = {
+                        'WebcastChatMessage': ChatMessage,
+                        'WebcastMemberMessage': MemberMessage,
+                        'WebcastGiftMessage': GiftMessage,
+                        'WebcastLikeMessage': LikeMessage,
+                        'WebcastSocialMessage': SocialMessage,
+                        'WebcastRoomUserSeqMessage': RoomUserSeqMessage,
+                    }[msg.method]()
+                    msg_class.ParseFromString(msg.payload)
+                    data = json_format.MessageToDict(msg_class, preserving_proto_field_name=True)
+                    msg_dict = handler_info[1](data)
+                    msgs.append(msg_dict)
+                except Exception as e:
+                    logger.debug(f"解析消息 {msg.method} 失败: {e}")
+                    continue
 
         return msgs, ack
